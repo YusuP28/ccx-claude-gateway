@@ -1,0 +1,8 @@
+# ccx — Claude Code wrapper for custom gateway
+# Usage:
+#   1. cp ccx-config.json.example ccx-config.json
+#   2. Edit ccx-config.json (isi baseUrl, apiKey, model)
+#   3. ./ccx -p "pertanyaan kamu"    # atau ./ccx untuk interactive TUI
+
+ccx-config.json
+*.log

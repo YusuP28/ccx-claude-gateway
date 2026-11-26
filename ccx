@@ -1,0 +1,80 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# ccx — Claude Code wrapper for custom gateway (9router, CCR, LiteLLM, dll.)
+# First run: interactive setup → simpan ke ccx-config.json → jalan
+
+set -euo pipefail
+
+CONFIG="${CCX_CONFIG:-$HOME/ccx-config.json}"
+CLAUDE_BIN="${CLAUDE_BIN:-/data/data/com.termux/files/usr/bin/claude}"
+
+# ---- First-run interactive setup ----
+if [[ ! -f "$CONFIG" ]]; then
+  echo "╔══════════════════════════════════════════════╗"
+  echo "║  ccx — First-time setup                     ║"
+  echo "║  Configure your Anthropic-compatible gateway ║"
+  echo "╚══════════════════════════════════════════════╝"
+  echo
+  echo "Gateway endpoint (format Anthropic Messages API /v1/messages)"
+  echo "Contoh: http://localhost:20128/v1   (9router)"
+  echo "        http://localhost:3456       (CCR)"
+  echo "        http://localhost:4000/v1    (LiteLLM)"
+  read -rp "Base URL: " BASE_URL
+  [[ -z "$BASE_URL" ]] && { echo "Base URL wajib diisi."; exit 1; }
+
+  echo
+  echo "API Key gateway (bukan key provider upstream)"
+  echo "Contoh: sk-ac3ec99c... (9router)  atau  ccr-profile-xxx (CCR)"
+  read -rp "API Key: " API_KEY
+  [[ -z "$API_KEY" ]] && { echo "API Key wajib diisi."; exit 1; }
+
+  echo
+  echo "Nama model (sesuai daftar /v1/models gateway)"
+  echo "Contoh: 9COMBO (9router)   groq/openai/gpt-oss-120b (CCR)   claude-3-5-sonnet (LiteLLM)"
+  read -rp "Model: " MODEL
+  [[ -z "$MODEL" ]] && { echo "Model wajib diisi."; exit 1; }
+
+  echo
+  echo "Context window (token) untuk auto-compact"
+  read -rp "Max context tokens [128000]: " MAX_CTX
+  MAX_CTX="${MAX_CTX:-128000}"
+
+  # Tulis config
+  cat > "$CONFIG" <<EOF
+{
+  "gateway": {
+    "baseUrl": "$BASE_URL",
+    "apiKey": "$API_KEY",
+    "model": "$MODEL",
+    "maxContextTokens": $MAX_CTX
+  }
+}
+EOF
+  chmod 600 "$CONFIG"
+  echo
+  echo "✓ Config disimpan ke $CONFIG"
+  echo
+fi
+
+# ---- Parse config ----
+BASE_URL=$(jq -r '.gateway.baseUrl' "$CONFIG")
+API_KEY=$(jq -r '.gateway.apiKey' "$CONFIG")
+MODEL=$(jq -r '.gateway.model' "$CONFIG")
+MAX_CTX=$(jq -r '.gateway.maxContextTokens // 128000' "$CONFIG")
+
+if [[ "$BASE_URL" == "null" || "$API_KEY" == "null" || "$MODEL" == "null" ]]; then
+  echo "Config tidak valid: $CONFIG"
+  exit 1
+fi
+
+# ---- Env & exec ----
+export ANTHROPIC_BASE_URL="$BASE_URL"
+export ANTHROPIC_AUTH_TOKEN="$API_KEY"
+export ANTHROPIC_MODEL="$MODEL"
+export CLAUDE_CODE_MAX_CONTEXT_TOKENS="$MAX_CTX"
+export CLAUDE_CODE_AUTO_MODE_SERVER="0"
+export CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY="0"
+export CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT="1"
+export NO_PROXY="127.0.0.1,localhost,::1"
+export no_proxy="127.0.0.1,localhost,::1"
+
+exec "$CLAUDE_BIN" "$@"

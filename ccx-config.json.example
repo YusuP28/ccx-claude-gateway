@@ -1,0 +1,8 @@
+{
+  "gateway": {
+    "baseUrl": "http://localhost:20128/v1",
+    "apiKey": "sk-ac3ec99c371de696-m7ckhx-eb5c5e1d",
+    "model": "9COMBO",
+    "maxContextTokens": 128000
+  }
+}
