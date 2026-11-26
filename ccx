@@ -183,6 +183,12 @@ mask_key() {
   [[ ${#key} -le 12 ]] && echo "${key:0:4}****" || echo "${key:0:8}****${key: -4}"
 }
 
+# ---- Handle reset/reconfigure flag ----
+if [[ "${1:-}" == "--reset" || "${1:-}" == "--reconfigure" ]]; then
+  rm -f "$CONFIG"
+  shift
+fi
+
 # ---- Main setup flow ----
 if [[ ! -f "$CONFIG" ]]; then
   printf "%s" "$C_CLEAR_SCREEN"
