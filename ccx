@@ -1,72 +1,311 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # ccx — Claude Code wrapper for custom gateway (9router, CCR, LiteLLM, dll.)
-# First run: interactive setup → simpan ke ccx-config.json → jalan
+# Modern aesthetic setup inspired by opencode, hermes, oh-my-posh
 
 set -euo pipefail
 
 CONFIG="${CCX_CONFIG:-$HOME/ccx-config.json}"
 CLAUDE_BIN="${CLAUDE_BIN:-/data/data/com.termux/files/usr/bin/claude}"
 
-# ---- First-run interactive setup ----
-if [[ ! -f "$CONFIG" ]]; then
-  echo "╔══════════════════════════════════════════════╗"
-  echo "║  ccx — First-time setup                     ║"
-  echo "║  Configure your Anthropic-compatible gateway ║"
-  echo "╚══════════════════════════════════════════════╝"
-  echo
-  echo "Gateway endpoint (format Anthropic Messages API /v1/messages)"
-  echo "Contoh: http://localhost:20128/v1   (9router)"
-  echo "        http://localhost:3456       (CCR)"
-  echo "        http://localhost:4000/v1    (LiteLLM)"
-  read -rp "Base URL: " BASE_URL
-  [[ -z "$BASE_URL" ]] && { echo "Base URL wajib diisi."; exit 1; }
+# ---- Truecolor / 256-color palette ----
+if [[ -t 1 ]] && [[ "${TERM:-}" != "dumb" ]]; then
+  # Base colors (Nord + Catppuccin inspired)
+  C_RESET=$'\033[0m'
+  C_BOLD=$'\033[1m'
+  C_DIM=$'\033[2m'
+  C_ITALIC=$'\033[3m'
+  C_UL=$'\033[4m'
 
-  echo
-  echo "API Key gateway (bukan key provider upstream)"
-  echo "Contoh: sk-ac3ec99c... (9router)  atau  ccr-profile-xxx (CCR)"
-  read -rp "API Key: " API_KEY
-  [[ -z "$API_KEY" ]] && { echo "API Key wajib diisi."; exit 1; }
+  # Palette
+  C_BG=$'\033[48;2;30;30;46m'       # crust
+  C_SURFACE=$'\033[48;2;48;52;70m'   # surface0
+  C_OVERLAY=$'\033[48;2;62;68;91m'   # overlay0
 
-  echo
-  echo "Nama model (sesuai daftar /v1/models gateway)"
-  echo "Contoh: 9COMBO (9router)   groq/openai/gpt-oss-120b (CCR)   claude-3-5-sonnet (LiteLLM)"
-  read -rp "Model: " MODEL
-  [[ -z "$MODEL" ]] && { echo "Model wajib diisi."; exit 1; }
+  C_FG=$'\033[38;2;205;214;244m'     # text
+  C_SUB=$'\033[38;2;148;156;184m'    # subtext0
+  C_MUTED=$'\033[38;2;99;106;134m'   # overlay1
 
-  echo
-  echo "Context window (token) untuk auto-compact"
-  read -rp "Max context tokens [128000]: " MAX_CTX
-  MAX_CTX="${MAX_CTX:-128000}"
+  C_ROSE=$'\033[38;2;243;139;168m'   # rosewater
+  C_FLAM=$'\033[38;2;242;118;124m'   # flamingo
+  C_PINK=$'\033[38;2;245;169;184m'   # pink
+  C_MAUVE=$'\033[38;2;203;166;247m'  # mauve
+  C_RED=$'\033[38;2;243;139;168m'    # red
+  C_MAROON=$'\033[38;2;235;160;172m' # maroon
+  C_PEACH=$'\033[38;2;250;179;135m'  # peach
+  C_YELLOW=$'\033[38;2;249;226;175m' # yellow
+  C_GREEN=$'\033[38;2;166;227;161m'  # green
+  C_TEAL=$'\033[38;2;148;226;213m'   # teal
+  C_SKY=$'\033[38;2;137;220;235m'    # sky
+  C_SAPPHIRE=$'\033[38;2;116;199;236m' # sapphire
+  C_BLUE=$'\033[38;2;137;180;250m'   # blue
+  C_LAVENDER=$'\033[38;2;180;190;254m' # lavender
 
-  # Tulis config
-  cat > "$CONFIG" <<EOF
-{
-  "gateway": {
-    "baseUrl": "$BASE_URL",
-    "apiKey": "$API_KEY",
-    "model": "$MODEL",
-    "maxContextTokens": $MAX_CTX
-  }
-}
-EOF
-  chmod 600 "$CONFIG"
-  echo
-  echo "✓ Config disimpan ke $CONFIG"
-  echo
+  # Gradients (for text)
+  C_GRAD1=$'\033[38;2;245;169;184m'  # pink
+  C_GRAD2=$'\033[38;2;203;166;247m'  # mauve
+  C_GRAD3=$'\033[38;2;137;180;250m'  # blue
+  C_GRAD4=$'\033[38;2;116;199;236m'  # sapphire
+  C_GRAD5=$'\033[38;2;148;226;213m'  # teal
+
+  C_CLEAR=$'\033[2K\r'
+  C_HOME=$'\033[H'
+  C_CLEAR_SCREEN=$'\033[2J\033[H'
+else
+  C_RESET=''; C_BOLD=''; C_DIM=''; C_ITALIC=''; C_UL=''
+  C_FG=''; C_SUB=''; C_MUTED=''; C_ROSE=''; C_FLAM=''; C_PINK=''
+  C_MAUVE=''; C_RED=''; C_PEACH=''; C_YELLOW=''; C_GREEN=''
+  C_TEAL=''; C_SKY=''; C_SAPPHIRE=''; C_BLUE=''; C_LAVENDER=''
+  C_GRAD1=''; C_GRAD2=''; C_GRAD3=''; C_GRAD4=''; C_GRAD5=''
+  C_CLEAR=''; C_HOME=''; C_CLEAR_SCREEN=''
 fi
 
-# ---- Parse config ----
+# ---- Unicode box drawing ----
+BOX_TL='╭'; BOX_TR='╮'; BOX_BL='╰'; BOX_BR='╯'
+BOX_H='─'; BOX_V='│'
+BOX_L='├'; BOX_R='┤'
+BOX_T='┬'; BOX_B='┴'; BOX_X='┼'
+
+# Thin variants
+THIN_TL='┌'; THIN_TR='┐'; THIN_BL='└'; THIN_BR='┘'
+THIN_H='─'; THIN_V='│'
+THIN_L='├'; THIN_R='┤'
+
+# ---- UI primitives ----
+print_center() {
+  local text=$1; local color=${2:-$C_FG}; local width=64
+  local len=${#text}
+  local pad=$(( (width - len) / 2 ))
+  printf "%*s%s%s%s\n" $pad "" "$color" "$text" "$C_RESET"
+}
+
+print_gradient_line() {
+  local text=$1; local width=64
+  local len=${#text}
+  local pad=$(( (width - len) / 2 ))
+  printf "%*s" $pad ""
+  local i=0
+  for (( i=0; i<len; i++ )); do
+    local ratio=$(( i * 100 / (len > 1 ? len - 1 : 1) ))
+    local color
+    if [[ $ratio -lt 25 ]]; then color=$C_GRAD1
+    elif [[ $ratio -lt 50 ]]; then color=$C_GRAD2
+    elif [[ $ratio -lt 75 ]]; then color=$C_GRAD3
+    else color=$C_GRAD4; fi
+    printf "%s%s" "$color" "${text:i:1}"
+  done
+  printf "%s\n" "$C_RESET"
+}
+
+box_top() {
+  local title=$1; local color=${2:-$C_BLUE}; local width=64
+  local tlen=${#title}
+  local side=$(( (width - tlen - 2) / 2 ))
+  printf "${color}${BOX_TL}%*s${C_RESET}" $side "" | sed "s/ /${BOX_H}/g"
+  printf "${C_BOLD}${color} %s ${C_RESET}${color}" "$title"
+  printf "%*s${BOX_TR}${C_RESET}\n" $side "" | sed "s/ /${BOX_H}/g"
+}
+
+box_bottom() {
+  local color=${1:-$C_BLUE}; local width=64
+  printf "${color}${BOX_BL}%*s${BOX_BR}${C_RESET}\n" $((width-2)) "" | sed "s/ /${BOX_H}/g"
+}
+
+box_mid() {
+  local color=${1:-$C_BLUE}; local width=64
+  printf "${color}${THIN_L}%*s${THIN_R}${C_RESET}\n" $((width-2)) "" | sed "s/ /${THIN_H}/g"
+}
+
+box_row() {
+  local left=$1; local right=$2; local color=${3:-$C_BLUE}; local width=64
+  local llen=${#left}; local rlen=${#right}
+  local mid=$(( width - llen - rlen - 4 ))
+  printf "${color}${THIN_V}${C_RESET} %s%*s%s ${color}${THIN_V}${C_RESET}\n" "$left" $mid "" "$right"
+}
+
+# Spinner frames
+SPINNER_FRAMES=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
+spinner() {
+  local pid=$1; local msg=$2; local color=${3:-$C_MAUVE}; local i=0
+  tput civis 2>/dev/null || true
+  while kill -0 "$pid" 2>/dev/null; do
+    printf "\r${C_CLEAR}${color}${SPINNER_FRAMES[i++%10]}${C_RESET} %s" "$msg"
+    sleep 0.06
+  done
+  tput cnorm 2>/dev/null || true
+  printf "\r${C_CLEAR}"
+}
+
+# Animated gradient text
+animate_gradient() {
+  local text=$1; local delay=${2:-0.03}
+  local colors=("$C_GRAD1" "$C_GRAD2" "$C_GRAD3" "$C_GRAD4" "$C_GRAD5" "$C_TEAL" "$C_GREEN")
+  for ((frame=0; frame<2; frame++)); do
+    for c in "${colors[@]}"; do
+      printf "\r${C_CLEAR}${c}${text}${C_RESET}"
+      sleep $delay
+    done
+  done
+  printf "\r${C_CLEAR}${C_GRAD3}${text}${C_RESET}\n"
+}
+
+# ---- Input helpers ----
+input_prompt() {
+  local label=$1; local placeholder=$2; local default=$3; local var
+  local prompt_str
+  if [[ -n "$default" ]]; then
+    prompt_str=$(printf "${C_MAUVE}▸${C_RESET} ${C_FG}%s${C_RESET} ${C_MUTED}[%s]${C_RESET}: " "$label" "$default")
+  else
+    prompt_str=$(printf "${C_MAUVE}▸${C_RESET} ${C_FG}%s${C_RESET}: " "$label")
+  fi
+  read -rp "$prompt_str" var
+  echo "${var:-$default}"
+}
+
+input_secret_prompt() {
+  local label=$1; local var
+  local prompt_str=$(printf "${C_MAUVE}▸${C_RESET} ${C_FG}%s${C_RESET}: " "$label")
+  read -rsp "$prompt_str" var
+  echo
+  echo "$var"
+}
+
+validate_url() {
+  [[ "$1" =~ ^https?:// ]]
+}
+
+test_connection() {
+  local url=$1; local key=$2
+  curl -sf -m 5 -H "Authorization: Bearer $key" "$url/models" >/dev/null 2>&1
+}
+
+mask_key() {
+  local key=$1
+  [[ ${#key} -le 12 ]] && echo "${key:0:4}****" || echo "${key:0:8}****${key: -4}"
+}
+
+# ---- Main setup flow ----
+if [[ ! -f "$CONFIG" ]]; then
+  printf "%s" "$C_CLEAR_SCREEN"
+
+  # Animated header
+  echo
+  animate_gradient "  ccx — Claude Code Gateway Setup  " 0.015
+  echo
+  print_gradient_line "Configure your Anthropic-compatible gateway"
+  echo
+
+  # Step 1: Base URL
+  box_top "Step 1 / 4 — Gateway Endpoint" "$C_SAPPHIRE"
+  box_row "${C_DIM}Format:${C_RESET} Anthropic Messages API (/v1/messages)" "" "$C_SAPPHIRE"
+  box_mid "$C_SAPPHIRE"
+  box_row "${C_TEAL}9router${C_RESET}"      "http://localhost:20128/v1" "$C_SAPPHIRE"
+  box_row "${C_TEAL}CCR${C_RESET}"          "http://localhost:3456"     "$C_SAPPHIRE"
+  box_row "${C_TEAL}LiteLLM${C_RESET}"      "http://localhost:4000/v1"  "$C_SAPPHIRE"
+  box_row "${C_TEAL}Custom${C_RESET}"       "https://gateway.example/v1" "$C_SAPPHIRE"
+  box_bottom "$C_SAPPHIRE"
+  echo
+  while true; do
+    BASE_URL=$(input_prompt "Base URL" "http://localhost:20128/v1" "")
+    [[ -z "$BASE_URL" ]] && { printf "${C_RED}✗ Base URL wajib diisi${C_RESET}\n"; continue; }
+    validate_url "$BASE_URL" || { printf "${C_RED}✗ Format URL salah (harus http:// atau https://)${C_RESET}\n"; continue; }
+    printf "${C_GREEN}✓${C_RESET} ${C_FG}Base URL:${C_RESET} ${C_BOLD}%s${C_RESET}\n" "$BASE_URL"
+    break
+  done
+  echo
+
+  # Step 2: API Key
+  box_top "Step 2 / 4 — API Key" "$C_PINK"
+  box_row "${C_DIM}Gateway auth key (bukan provider upstream key)${C_RESET}" "" "$C_PINK"
+  box_mid "$C_PINK"
+  box_row "${C_TEAL}9router${C_RESET}"  "sk-ac3ec99c..." "$C_PINK"
+  box_row "${C_TEAL}CCR${C_RESET}"      "ccr-profile-xxx" "$C_PINK"
+  box_row "${C_TEAL}LiteLLM${C_RESET}"  "sk-litellm-xxx" "$C_PINK"
+  box_bottom "$C_PINK"
+  echo
+  while true; do
+    API_KEY=$(input_secret_prompt "API Key (hidden)")
+    [[ -z "$API_KEY" ]] && { printf "${C_RED}✗ API Key wajib diisi${C_RESET}\n"; continue; }
+    printf "${C_GREEN}✓${C_RESET} ${C_FG}API Key:${C_RESET} ${C_DIM}%s${C_RESET}\n" "$(mask_key "$API_KEY")"
+    break
+  done
+  echo
+
+  # Step 3: Model
+  box_top "Step 3 / 4 — Model" "$C_MAUVE"
+  box_row "${C_DIM}Nama model sesuai daftar /v1/models gateway${C_RESET}" "" "$C_MAUVE"
+  box_mid "$C_MAUVE"
+  box_row "${C_TEAL}9router${C_RESET}"    "9COMBO, 9COMBO-FAST, claude-3-5-sonnet" "$C_MAUVE"
+  box_row "${C_TEAL}CCR${C_RESET}"        "groq/openai/gpt-oss-120b, nvidia/nemotron" "$C_MAUVE"
+  box_row "${C_TEAL}LiteLLM${C_RESET}"    "claude-3-5-sonnet, gpt-4o" "$C_MAUVE"
+  box_bottom "$C_MAUVE"
+  echo
+  while true; do
+    MODEL=$(input_prompt "Model" "9COMBO" "")
+    [[ -z "$MODEL" ]] && { printf "${C_RED}✗ Model wajib diisi${C_RESET}\n"; continue; }
+    printf "${C_GREEN}✓${C_RESET} ${C_FG}Model:${C_RESET} ${C_BOLD}%s${C_RESET}\n" "$MODEL"
+    break
+  done
+  echo
+
+  # Step 4: Context Window
+  box_top "Step 4 / 4 — Context Window" "$C_TEAL"
+  box_row "${C_DIM}Token limit untuk auto-compact (default 128000)${C_RESET}" "" "$C_TEAL"
+  box_bottom "$C_TEAL"
+  echo
+  while true; do
+    MAX_CTX=$(input_prompt "Max context tokens" "128000" "128000")
+    [[ "$MAX_CTX" =~ ^[0-9]+$ ]] && [[ "$MAX_CTX" -ge 4096 ]] && break
+    printf "${C_RED}✗ Masukkan angka >= 4096${C_RESET}\n"
+  done
+  printf "${C_GREEN}✓${C_RESET} ${C_FG}Max context:${C_RESET} ${C_BOLD}%s${C_RESET} tokens\n" "$MAX_CTX"
+  echo
+
+  # Test connection (async, non-blocking)
+  box_top "Verifying Connection" "$C_YELLOW"
+  printf "${C_YELLOW}▸${C_RESET} Testing gateway connectivity..."
+  if test_connection "$BASE_URL" "$API_KEY"; then
+    printf "\r${C_CLEAR}${C_GREEN}✓${C_RESET} Connection ${C_BOLD}OK${C_RESET}\n"
+  else
+    printf "\r${C_CLEAR}${C_YELLOW}⚠${C_RESET} Cannot verify (gateway may need setup / firewall)\n"
+    box_row "${C_DIM}Continuing anyway — config is valid${C_RESET}" "" "$C_YELLOW"
+  fi
+  box_bottom "$C_YELLOW"
+  echo
+
+  # Save with spinner
+  printf "${C_MAUVE}▸${C_RESET} Saving config..."
+  jq -n \
+    --arg baseUrl "$BASE_URL" \
+    --arg apiKey "$API_KEY" \
+    --arg model "$MODEL" \
+    --argjson maxContextTokens "$MAX_CTX" \
+    '{gateway: {baseUrl: $baseUrl, apiKey: $apiKey, model: $model, maxContextTokens: $maxContextTokens}}' \
+    > "$CONFIG" &
+  spinner $! "Writing config" "$C_MAUVE"
+  wait
+  chmod 600 "$CONFIG"
+  printf "${C_GREEN}✓${C_RESET} Config saved to ${C_BOLD}%s${C_RESET}\n" "$CONFIG"
+  echo
+
+  # Launch banner
+  box_top "Ready to Launch" "$C_GREEN"
+  box_row "${C_GREEN}Setup complete!${C_RESET}" "Starting Claude Code..." "$C_GREEN"
+  box_bottom "$C_GREEN"
+  echo
+  sleep 0.4
+fi
+
+# ---- Parse & exec ----
 BASE_URL=$(jq -r '.gateway.baseUrl' "$CONFIG")
 API_KEY=$(jq -r '.gateway.apiKey' "$CONFIG")
 MODEL=$(jq -r '.gateway.model' "$CONFIG")
 MAX_CTX=$(jq -r '.gateway.maxContextTokens // 128000' "$CONFIG")
 
 if [[ "$BASE_URL" == "null" || "$API_KEY" == "null" || "$MODEL" == "null" ]]; then
-  echo "Config tidak valid: $CONFIG"
+  printf "${C_RED}✗ Config invalid: %s${C_RESET}\n" "$CONFIG" >&2
   exit 1
 fi
 
-# ---- Env & exec ----
 export ANTHROPIC_BASE_URL="$BASE_URL"
 export ANTHROPIC_AUTH_TOKEN="$API_KEY"
 export ANTHROPIC_MODEL="$MODEL"
