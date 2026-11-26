@@ -236,8 +236,8 @@ if [[ ! -f "$CONFIG" ]]; then
   done
   echo
 
-  # Step 3: Model
-  box_top "Step 3 / 4 — Model" "$C_MAUVE"
+  # Step 3: Model (final step)
+  box_top "Step 3 / 3 — Model" "$C_MAUVE"
   box_row "${C_DIM}Nama model sesuai daftar /v1/models gateway${C_RESET}" "" "$C_MAUVE"
   box_mid "$C_MAUVE"
   box_row "${C_TEAL}9router${C_RESET}"    "9COMBO, 9COMBO-FAST, claude-3-5-sonnet" "$C_MAUVE"
@@ -253,17 +253,9 @@ if [[ ! -f "$CONFIG" ]]; then
   done
   echo
 
-  # Step 4: Context Window
-  box_top "Step 4 / 4 — Context Window" "$C_TEAL"
-  box_row "${C_DIM}Token limit untuk auto-compact (default 128000)${C_RESET}" "" "$C_TEAL"
-  box_bottom "$C_TEAL"
-  echo
-  while true; do
-    MAX_CTX=$(input_prompt "Max context tokens" "128000" "128000")
-    [[ "$MAX_CTX" =~ ^[0-9]+$ ]] && [[ "$MAX_CTX" -ge 4096 ]] && break
-    printf "${C_RED}✗ Masukkan angka >= 4096${C_RESET}\n"
-  done
-  printf "${C_GREEN}✓${C_RESET} ${C_FG}Max context:${C_RESET} ${C_BOLD}%s${C_RESET} tokens\n" "$MAX_CTX"
+  # Context window: fixed default 128000
+  MAX_CTX=128000
+  printf "${C_GREEN}✓${C_RESET} ${C_FG}Context window:${C_RESET} ${C_BOLD}%s${C_RESET} tokens (default)\n" "$MAX_CTX"
   echo
 
   # Test connection (async, non-blocking)
